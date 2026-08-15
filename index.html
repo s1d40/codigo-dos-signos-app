@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Código dos Signos - Jogo da Memória Cósmico</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 3D Card Animations inspired by the App's Tarot feature */
+        .perspective-1000 {
+            perspective: 1000px;
+        }
+
+        .transform-style-3d {
+            transform-style: preserve-3d;
+        }
+
+        .backface-hidden {
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+        }
+
+        .rotate-y-180 {
+            transform: rotateY(180deg);
+        }
+
+        /* Star Animations */
+        @keyframes twinkle {
+            0% { opacity: 0.2; transform: scale(0.8); }
+            50% { opacity: 1; transform: scale(1.2); }
+            100% { opacity: 0.2; transform: scale(0.8); }
+        }
+
+        .star {
+            position: absolute;
+            background-color: white;
+            border-radius: 50%;
+            animation: twinkle var(--duration) infinite ease-in-out;
+            animation-delay: var(--delay);
+        }
+
+        /* Card styles and hover effects */
+        .card-container {
+            cursor: pointer;
+            transition: transform 0.2s ease;
+        }
+
+        .card-container:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 15px rgba(124, 58, 237, 0.4);
+            border-radius: 0.75rem;
+        }
+
+        .card-inner {
+            transition: transform 0.6s cubic-bezier(0.4, 0.0, 0.2, 1);
+        }
+
+        /* Front face (hidden initially) */
+        .card-front {
+            transform: rotateY(180deg);
+        }
+
+        /* Starry background for card back */
+        .card-back {
+            background-image:
+                radial-gradient(circle at 50% 50%, rgba(124, 58, 237, 0.1) 0%, transparent 70%),
+                linear-gradient(135deg, #12122B 0%, #0A0A1A 100%);
+            border: 1px solid rgba(124, 58, 237, 0.3);
+        }
+
+        .card-back::after {
+            content: '✧';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2rem;
+            color: rgba(245, 158, 11, 0.7);
+            text-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+        }
+
+        .matched {
+            animation: pulse-match 1s ease-in-out;
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.6) !important;
+            border-color: #10B981 !important;
+        }
+
+        @keyframes pulse-match {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); box-shadow: 0 0 30px rgba(16, 185, 129, 0.8); }
+            100% { transform: scale(1); }
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'deep-space': '#0A0A1A',
+                        'nebula': '#12122B',
+                        'cosmic-purple': '#7C3AED',
+                        'mystic-pink': '#EC4899',
+                        'starlight-gold': '#F59E0B',
+                        'moonlight': '#E2E8F0',
+                        'aurora-green': '#10B981'
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-deep-space text-moonlight min-h-screen flex flex-col items-center justify-center overflow-hidden font-sans">
+
+    <!-- Stars Background Placeholder -->
+    <div id="stars-container" class="absolute inset-0 pointer-events-none z-0"></div>
+
+    <div class="z-10 text-center mb-6 mt-4">
+        <h1 class="text-4xl md:text-5xl font-bold mb-2 bg-clip-text text-transparent bg-gradient-to-r from-cosmic-purple to-mystic-pink">Memória Cósmica</h1>
+        <p class="text-moonlight opacity-80 text-lg">Encontre os pares dos signos do zodíaco</p>
+        <div class="mt-4 flex justify-center gap-4 text-sm font-semibold">
+            <div class="bg-nebula px-4 py-2 rounded-full border border-cosmic-purple/30 shadow-[0_0_15px_rgba(124,58,237,0.2)]">
+                Tentativas: <span id="moves-count" class="text-starlight-gold">0</span>
+            </div>
+            <div class="bg-nebula px-4 py-2 rounded-full border border-cosmic-purple/30 shadow-[0_0_15px_rgba(124,58,237,0.2)]">
+                Pares: <span id="matches-count" class="text-aurora-green">0</span> / 8
+            </div>
+        </div>
+    </div>
+
+    <div id="game-board" class="z-10 grid grid-cols-4 gap-3 md:gap-4 p-4 max-w-lg w-full">
+        <!-- Cards will be injected here -->
+    </div>
+
+    <div id="victory-screen" class="fixed inset-0 bg-deep-space/90 z-50 flex flex-col items-center justify-center hidden opacity-0 transition-opacity duration-500">
+        <h2 class="text-5xl font-bold text-starlight-gold mb-4 drop-shadow-[0_0_20px_rgba(245,158,11,0.5)]">Vitória Cósmica!</h2>
+        <p class="text-xl mb-8">Você alinhou todos os astros em <span id="final-moves" class="font-bold text-mystic-pink">0</span> tentativas.</p>
+        <button id="restart-btn" class="bg-gradient-to-r from-cosmic-purple to-mystic-pink text-white px-8 py-3 rounded-full font-bold shadow-[0_0_20px_rgba(236,72,153,0.4)] transform transition hover:scale-105">
+            Jogar Novamente
+        </button>
+    </div>
+
+    <script>
+        // Zodiac Signs emojis/icons for the cards
+        const zodiacSigns = [
+            { id: 'aries', icon: '♈' },
+            { id: 'taurus', icon: '♉' },
+            { id: 'gemini', icon: '♊' },
+            { id: 'cancer', icon: '♋' },
+            { id: 'leo', icon: '♌' },
+            { id: 'virgo', icon: '♍' },
+            { id: 'libra', icon: '♎' },
+            { id: 'scorpio', icon: '♏' }
+            // Let's use 8 pairs (16 cards total)
+        ];
+
+        let cards = [];
+        let flippedCards = [];
+        let matches = 0;
+        let moves = 0;
+        let isLocked = false;
+
+        const board = document.getElementById('game-board');
+        const movesCountEl = document.getElementById('moves-count');
+        const matchesCountEl = document.getElementById('matches-count');
+        const victoryScreen = document.getElementById('victory-screen');
+        const finalMovesEl = document.getElementById('final-moves');
+        const restartBtn = document.getElementById('restart-btn');
+        const starsContainer = document.getElementById('stars-container');
+
+        // Create Star Background
+        function createStars() {
+            starsContainer.innerHTML = '';
+            for (let i = 0; i < 100; i++) {
+                const star = document.createElement('div');
+                star.classList.add('star');
+
+                // Random size, position, duration, and delay
+                const size = Math.random() * 3 + 1 + 'px';
+                star.style.width = size;
+                star.style.height = size;
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.setProperty('--duration', (Math.random() * 3 + 2) + 's');
+                star.style.setProperty('--delay', (Math.random() * 5) + 's');
+
+                starsContainer.appendChild(star);
+            }
+        }
+
+        function initGame() {
+            // Reset state
+            board.innerHTML = '';
+            flippedCards = [];
+            matches = 0;
+            moves = 0;
+            isLocked = false;
+            updateStats();
+
+            // Hide victory screen
+            victoryScreen.classList.add('hidden', 'opacity-0');
+
+            // Duplicate array to create pairs and shuffle
+            cards = [...zodiacSigns, ...zodiacSigns]
+                .sort(() => Math.random() - 0.5)
+                .map((sign, index) => ({ ...sign, uniqueId: index }));
+
+            // Render cards
+            cards.forEach(card => {
+                const cardElement = document.createElement('div');
+                cardElement.classList.add('card-container', 'perspective-1000', 'w-16', 'h-24', 'md:w-20', 'md:h-28', 'relative');
+                cardElement.dataset.id = card.id;
+                cardElement.dataset.uniqueId = card.uniqueId;
+
+                cardElement.innerHTML = `
+                    <div class="card-inner absolute w-full h-full transform-style-3d shadow-lg rounded-xl">
+                        <!-- Card Front (Sign) -->
+                        <div class="card-front absolute w-full h-full backface-hidden bg-nebula border-2 border-cosmic-purple rounded-xl flex items-center justify-center text-4xl md:text-5xl shadow-[0_0_15px_rgba(124,58,237,0.5)]">
+                            <span class="drop-shadow-[0_0_10px_rgba(245,158,11,0.8)]">${card.icon}</span>
+                        </div>
+                        <!-- Card Back (Cover) -->
+                        <div class="card-back absolute w-full h-full backface-hidden rounded-xl">
+                        </div>
+                    </div>
+                `;
+
+                cardElement.addEventListener('click', flipCard);
+                board.appendChild(cardElement);
+            });
+        }
+
+        function flipCard() {
+            if (isLocked) return;
+
+            const cardInner = this.querySelector('.card-inner');
+            const uniqueId = this.dataset.uniqueId;
+
+            // Prevent double clicking same card
+            if (flippedCards.some(card => card.dataset.uniqueId === uniqueId)) return;
+            // Prevent clicking already matched cards
+            if (this.classList.contains('matched')) return;
+
+            // Apply flip animation
+            cardInner.classList.add('rotate-y-180');
+            flippedCards.push(this);
+
+            if (flippedCards.length === 2) {
+                moves++;
+                updateStats();
+                checkForMatch();
+            }
+        }
+
+        function checkForMatch() {
+            isLocked = true;
+            const [card1, card2] = flippedCards;
+            const isMatch = card1.dataset.id === card2.dataset.id;
+
+            if (isMatch) {
+                matches++;
+                updateStats();
+
+                // Add match glow effect
+                setTimeout(() => {
+                    card1.querySelector('.card-front').classList.add('matched');
+                    card2.querySelector('.card-front').classList.add('matched');
+
+                    // Keep them flipped and unclickable
+                    card1.classList.add('matched');
+                    card2.classList.add('matched');
+
+                    resetFlippedCards();
+
+                    if (matches === zodiacSigns.length) {
+                        showVictory();
+                    }
+                }, 500);
+            } else {
+                // Not a match, flip back
+                setTimeout(() => {
+                    card1.querySelector('.card-inner').classList.remove('rotate-y-180');
+                    card2.querySelector('.card-inner').classList.remove('rotate-y-180');
+                    resetFlippedCards();
+                }, 1000);
+            }
+        }
+
+        function resetFlippedCards() {
+            flippedCards = [];
+            isLocked = false;
+        }
+
+        function updateStats() {
+            movesCountEl.textContent = moves;
+            matchesCountEl.textContent = matches;
+        }
+
+        function showVictory() {
+            finalMovesEl.textContent = moves;
+            victoryScreen.classList.remove('hidden');
+            // Trigger reflow for transition
+            void victoryScreen.offsetWidth;
+            victoryScreen.classList.remove('opacity-0');
+        }
+
+        restartBtn.addEventListener('click', initGame);
+
+        // Start game on load
+        createStars();
+        initGame();
+    </script>
+</body>
+</html>
